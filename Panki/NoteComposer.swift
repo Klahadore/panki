@@ -1,8 +1,11 @@
 import PankiCore
 import SwiftUI
 
-/// The one place cards are written: a markdown field with a live preview underneath.
-/// Used in the deck view to add cards and wherever a card is edited.
+/// The one place cards are written: a box for the front and a box for the back, with a
+/// live preview underneath. Tab moves between the boxes. Used in the deck view to add
+/// cards and wherever a card is edited.
+///
+/// `text` is the note as it is saved, with the front and back separated by a `---` line.
 struct NoteComposer: View {
     @Environment(AppModel.self) private var model
     @Binding var text: String
@@ -13,28 +16,29 @@ struct NoteComposer: View {
     var onCancel: (() -> Void)?
     var onDelete: (() -> Void)?
 
+    /// Front matter of the note being edited, kept so that saving doesn't drop it.
+    @State private var header = ""
+    @State private var front = ""
+    @State private var back = ""
+    @State private var frontFocus = 0
+    @State private var backFocus = 0
+
     private var faces: [CardFace] { NoteParser.faces(text) }
-    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private func isBlank(_ value: String) -> Bool {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var isEmpty: Bool { isBlank(front) && isBlank(back) }
 
     var body: some View {
         VStack(spacing: 0) {
-            MarkdownEditor(
-                text: $text, focusToken: focusToken, autofocus: autofocus,
-                onSubmit: submit, onCancel: onCancel,
-                saveImage: { data, fileExtension in model.saveImage(data, fileExtension: fileExtension) }
-            )
-            .frame(height: editorHeight)
-            .overlay(alignment: .topLeading) {
-                if text.isEmpty {
-                    Text("Question\n---\nAnswer")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
+            field(
+                $front, placeholder: "Front", focusToken: focusToken + frontFocus, autofocus: autofocus,
+                onTab: { backFocus += 1 }, onBacktab: { backFocus += 1 })
+            Divider()
+            field(
+                $back, placeholder: "Back", focusToken: backFocus, autofocus: false,
+                onTab: { frontFocus += 1 }, onBacktab: { frontFocus += 1 })
 
             if !isEmpty {
                 Divider()
@@ -71,25 +75,71 @@ struct NoteComposer: View {
         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
+        .onAppear(perform: load)
+        .onChange(of: text) { _, _ in load() }
+        .onChange(of: front) { _, _ in store() }
+        .onChange(of: back) { _, _ in store() }
+    }
+
+    private func field(
+        _ value: Binding<String>, placeholder: String, focusToken: Int, autofocus: Bool,
+        onTab: @escaping () -> Void, onBacktab: @escaping () -> Void
+    ) -> some View {
+        MarkdownEditor(
+            text: value, focusToken: focusToken, autofocus: autofocus, label: placeholder,
+            onSubmit: submit, onCancel: onCancel, onTab: onTab, onBacktab: onBacktab,
+            saveImage: { data, fileExtension in model.saveImage(data, fileExtension: fileExtension) }
+        )
+        .frame(height: height(for: value.wrappedValue))
+        .overlay(alignment: .topLeading) {
+            if value.wrappedValue.isEmpty {
+                Text(placeholder)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Takes the boxes' contents from `text`, unless they already say the same thing:
+    /// while typing, the boxes are ahead of it by a trailing space or newline.
+    private func load() {
+        guard text != composed else { return }
+        (header, front, back) = NoteParser.fields(text)
+    }
+
+    private func store() {
+        if text != composed { text = composed }
+    }
+
+    private var composed: String {
+        isEmpty ? "" : NoteParser.compose(header: header, front: front, back: back)
     }
 
     private func submit() {
         guard !faces.isEmpty else { return }
         onSubmit()
+        // Ready for the next card.
+        frontFocus += 1
     }
 
-    /// Grows with the text, up to a point; after that the field scrolls.
-    private var editorHeight: CGFloat {
-        let lines = max(text.components(separatedBy: "\n").count, 3)
-        return min(CGFloat(lines) * 18 + 30, 300)
+    /// Grows with the text, up to a point; after that the box scrolls.
+    private func height(for value: String) -> CGFloat {
+        let lines = max(value.components(separatedBy: "\n").count, 2)
+        return min(CGFloat(lines) * 18 + 26, 220)
     }
 
     private var hint: String {
         if isEmpty {
-            return "Write the front, a line with only ---, then the back. Or wrap words in {{braces}} to hide them. Markdown and $LaTeX$ work."
+            return "Tab moves between front and back. Or wrap words in {{braces}} to hide them. Markdown and $LaTeX$ work."
         }
         if faces.isEmpty {
-            return "Add a line with only --- followed by the answer, or wrap words in {{braces}}."
+            return isBlank(front)
+                ? "Write the front."
+                : "Write the back, or wrap words in the front in {{braces}}."
         }
         return faces.count == 1 ? "1 card" : "\(faces.count) cards"
     }
@@ -107,7 +157,7 @@ struct NoteComposer: View {
                 }
             }
         } else {
-            MarkdownView(text: NoteParser.split(text).front)
+            MarkdownView(text: isBlank(front) ? back : front)
         }
     }
 }

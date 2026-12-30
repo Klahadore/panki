@@ -48,6 +48,34 @@ public enum NoteParser {
         return lines[(end + 1)...].joined(separator: "\n")
     }
 
+    /// A note's text as the pieces an editor shows: the front and the back, plus any
+    /// front matter, which is kept as it is.
+    public static func fields(_ text: String) -> (header: String, front: String, back: String) {
+        let content = body(text)
+        let header = String(text.dropLast(content.count))
+        let (front, back) = split(content)
+        return (header, front, back ?? "")
+    }
+
+    /// Puts the pieces back together as the text of a note file. A back is optional,
+    /// since a cloze note doesn't need one.
+    public static func compose(header: String = "", front: String, back: String) -> String {
+        let back = back.trimmed
+        let front = escapingSeparators(front.trimmed)
+        return header + (back.isEmpty ? front : "\(front)\n\(separator)\n\(back)")
+    }
+
+    /// A `---` line in the front would be read as the end of the front. `***` draws the
+    /// same horizontal rule without that meaning.
+    private static func escapingSeparators(_ front: String) -> String {
+        var inFence = false
+        return front.components(separatedBy: "\n").map { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") { inFence.toggle() }
+            return !inFence && trimmed == separator ? "***" : line
+        }.joined(separator: "\n")
+    }
+
     /// The cards this note makes. Empty means the text isn't a complete card yet.
     public static func faces(_ text: String) -> [CardFace] {
         let (front, back) = split(text)

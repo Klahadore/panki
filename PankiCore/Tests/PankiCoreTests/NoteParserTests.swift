@@ -1,6 +1,44 @@
 import Testing
 @testable import PankiCore
 
+@Suite struct NoteFieldsTests {
+    @Test func aNoteSplitsIntoFrontAndBackAndGoesBackTogether() {
+        let fields = NoteParser.fields("Q line 1\nQ line 2\n---\nA\n---\nmore A\n")
+        #expect(fields.header == "")
+        #expect(fields.front == "Q line 1\nQ line 2")
+        #expect(fields.back == "A\n---\nmore A")
+        #expect(NoteParser.compose(front: fields.front, back: fields.back) == "Q line 1\nQ line 2\n---\nA\n---\nmore A")
+    }
+
+    @Test func aClozeNoteNeedsNoBack() {
+        #expect(NoteParser.fields("The {{sun}} is a star").back == "")
+        #expect(NoteParser.compose(front: " The {{sun}} is a star\n", back: "  \n") == "The {{sun}} is a star")
+        #expect(NoteParser.faces(NoteParser.compose(front: "{{a}}", back: "extra")).first?.back.hasSuffix("extra") == true)
+    }
+
+    @Test func frontMatterIsKeptWhenEditing() {
+        let text = "---\ntags: [spanish]\n---\nHola\n---\nHello"
+        let fields = NoteParser.fields(text)
+        #expect(fields.header == "---\ntags: [spanish]\n---\n")
+        #expect(fields.front == "Hola")
+        #expect(fields.back == "Hello")
+        #expect(NoteParser.compose(header: fields.header, front: fields.front, back: "Hi") == "---\ntags: [spanish]\n---\nHola\n---\nHi")
+    }
+
+    @Test func aRuleTypedInTheFrontDoesNotEndIt() {
+        let text = NoteParser.compose(front: "above\n---\nbelow\n```\n---\n```", back: "answer")
+        let fields = NoteParser.fields(text)
+        #expect(fields.front == "above\n***\nbelow\n```\n---\n```")
+        #expect(fields.back == "answer")
+    }
+
+    @Test func halfFilledNotesAreNotCards() {
+        #expect(NoteParser.faces(NoteParser.compose(front: "only a front", back: "")).isEmpty)
+        #expect(NoteParser.faces(NoteParser.compose(front: "", back: "only a back")).isEmpty)
+        #expect(NoteParser.faces(NoteParser.compose(front: "Q", back: "A")).count == 1)
+    }
+}
+
 @Suite struct NoteParserTests {
     @Test func basicCardSplitsOnSeparator() {
         let faces = NoteParser.faces("What is 2 + 2?\n---\n**4**")
