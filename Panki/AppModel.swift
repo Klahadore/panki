@@ -25,16 +25,18 @@ final class AppModel {
     var selection: Int64? {
         didSet {
             guard selection != oldValue else { return }
-            studying = false
             if let path = selectedDeck?.path {
                 UserDefaults.standard.set(path, forKey: Self.selectionKey)
             }
         }
     }
+    /// The window shows either the study screen or the list of cards.
     var studying = false
     var alert: AlertMessage?
     var importing = false
     var creatingDeck = false
+    var renamingDeck: Deck?
+    var deletingDeck: Deck?
     /// Increases to ask the card composer to take keyboard focus.
     private(set) var composerFocus = 0
 
@@ -68,6 +70,12 @@ final class AppModel {
 
     var selectedDeck: Deck? { decks.first { $0.id == selection } }
 
+    /// The deck's name once there is more than one to tell apart; otherwise just the app's.
+    var windowTitle: String {
+        guard decks.count > 1, let deck = selectedDeck, !deck.isRoot else { return "panki" }
+        return deck.name
+    }
+
     // MARK: - Opening a folder
 
     /// Asks which folder to use.
@@ -99,6 +107,8 @@ final class AppModel {
             reload()
             let saved = UserDefaults.standard.string(forKey: Self.selectionKey)
             selection = (decks.first { $0.path == saved } ?? decks.first)?.id
+            // Open ready to study, unless there is nothing to study yet.
+            studying = (selection.flatMap { try? opened.noteCount(deckID: $0) } ?? 0) > 0
         } catch {
             if scoped { url.stopAccessingSecurityScopedResource() }
             let message = "“\(url.lastPathComponent)” couldn't be opened. \(error.localizedDescription)"

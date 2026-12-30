@@ -8,7 +8,7 @@ Native Swift and SwiftUI. macOS 14 or later. MIT licensed.
 
 ## Writing cards
 
-At the top of every deck there are two boxes, Front and Back. Type the front, press Tab,
+Click **Cards** (or press ⌘N) to see your cards. At the top there are two boxes, Front and Back. Type the front, press Tab,
 type the back, and press ⌘↩ to add the card. The cursor returns to the front for the next
 one.
 
@@ -55,7 +55,7 @@ braces are left alone.
 
 ## Studying
 
-Press **Study**. Then:
+panki opens ready to study. Then:
 
 | Key | Action |
 | --- | --- |
@@ -63,9 +63,15 @@ Press **Study**. Then:
 | 1 2 3 4 | Again, Hard, Good, Easy |
 | ⌘Z | Undo the last answer |
 | E | Edit the card |
-| Esc | Back to the deck |
+| Esc | See, edit and add cards |
 
 Each button shows when the card would come back.
+
+## Decks
+
+You don't need any. One folder of cards is enough, and nothing in the window asks you
+to pick a deck. If you want several, each sub-folder is a deck: File → New Deck…, then
+File → Deck to choose which one to study and add to. "All Cards" is everything.
 
 ## Scheduling
 
@@ -80,8 +86,8 @@ panki uses FSRS-6, the algorithm in current Anki, with Anki's default parameters
 The implementation is tested against expected values from the reference implementation,
 [py-fsrs](https://github.com/open-spaced-repetition/py-fsrs).
 
-Daily limits (20 new, 200 reviews) and desired retention are set per deck from the
-sliders button next to Study. FSRS parameters are not yet optimised from your own review
+Daily limits (20 new, 200 reviews) and desired retention are set from the sliders
+button next to Study on the Cards screen. FSRS parameters are not yet optimised from your own review
 history.
 
 ## Coming from Anki

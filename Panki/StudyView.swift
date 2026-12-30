@@ -1,7 +1,7 @@
 import PankiCore
 import SwiftUI
 
-/// Reviewing a deck: one card at a time, in the same window.
+/// Reviewing: one card at a time. This is what the window opens to.
 /// Space shows the answer; 1–4 (or Space for Good) grade it.
 struct StudyView: View {
     @Environment(AppModel.self) private var model
@@ -44,8 +44,7 @@ struct StudyView: View {
                 Spacer()
             }
         }
-        .navigationTitle(deck.name)
-        .hidingToolbarTitle()
+        .navigationTitle(model.windowTitle)
         .task { load() }
         .task(id: nextDue) { await waitForNextCard() }
         .onChange(of: model.undoCount) { showUndoneCard() }
@@ -56,9 +55,10 @@ struct StudyView: View {
 
     private var topBar: some View {
         HStack(spacing: 14) {
-            Button("Done") { model.studying = false }
+            Button("Cards") { model.studying = false }
                 .keyboardShortcut(.cancelAction)
                 .disabled(editing)
+                .help("See, edit and add cards (Esc)")
             Spacer()
             DueSummary(counts: model.counts(for: deck))
             Spacer()
@@ -142,10 +142,10 @@ struct StudyView: View {
             if let nextDue {
                 Text("The next card is ready \(nextDue, format: .relative(presentation: .named)).")
             } else {
-                Text("You've finished this deck for today.")
+                Text("You've finished for today.")
             }
         } actions: {
-            Button("Done") { model.studying = false }
+            Button("Add Cards") { model.focusComposer() }
                 .keyboardShortcut(.defaultAction)
         }
     }

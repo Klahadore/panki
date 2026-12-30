@@ -6,6 +6,7 @@ struct PankiApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
+        @Bindable var model = model
         Window("panki", id: "main") {
             RootView()
                 .environment(model)
@@ -17,15 +18,32 @@ struct PankiApp: App {
                 Button("New Card") { model.focusComposer() }
                     .keyboardShortcut("n")
                     .disabled(model.selectedDeck == nil)
-                Button("New Deck…") { model.creatingDeck = true }
-                    .keyboardShortcut("n", modifiers: [.command, .shift])
-                    .disabled(model.vault == nil)
                 Divider()
                 Button("Open Folder…") { model.chooseFolder() }
                     .keyboardShortcut("o")
                 Button("Import…") { model.importing = true }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                     .disabled(model.selectedDeck == nil)
+                Divider()
+                // Decks are optional: everything works with the folder alone.
+                Picker("Deck", selection: $model.selection) {
+                    ForEach(model.decks) { deck in
+                        Text(deck.isRoot ? "All Cards" : String(repeating: "    ", count: deck.depth) + deck.name)
+                            .tag(Optional(deck.id))
+                    }
+                }
+                .disabled(model.decks.count < 2)
+                Button("New Deck…") { model.creatingDeck = true }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .disabled(model.vault == nil)
+                Button("Rename Deck…") { model.renamingDeck = model.selectedDeck }
+                    .disabled(model.selectedDeck?.isRoot ?? true)
+                Button("Delete Deck…") { model.deletingDeck = model.selectedDeck }
+                    .disabled(model.selectedDeck?.isRoot ?? true)
+                Button("Show in Finder") {
+                    if let deck = model.selectedDeck { model.showInFinder(deck) }
+                }
+                .disabled(model.selectedDeck == nil)
             }
         }
     }
@@ -51,10 +69,7 @@ struct RootView: View {
                         .keyboardShortcut(.defaultAction)
                 }
             } else {
-                NavigationSplitView {
-                    SidebarView()
-                        .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
-                } detail: {
+                NavigationStack {
                     if let deck = model.selectedDeck {
                         if model.studying {
                             StudyView(deck: deck).id(deck.id)
@@ -67,6 +82,7 @@ struct RootView: View {
                 }
             }
         }
+        .modifier(DeckDialogs())
         .alert(
             model.alert?.title ?? "",
             isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } }),
