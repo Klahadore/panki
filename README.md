@@ -8,17 +8,17 @@ Native Swift and SwiftUI. macOS 14 or later. MIT licensed.
 
 ## Writing cards
 
-There is one field, at the top of every deck. Type a card and press ⌘↩.
-
-**Front and back** are separated by a line containing only `---`:
+At the top of every deck there are two boxes, Front and Back. Type the front, press Tab,
+type the back, and press ⌘↩ to add the card. The cursor returns to the front for the next
+one.
 
 ```
-What is the quadratic formula, for $ax^2 + bx + c = 0$?
----
-$$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$
+Front:  What is the quadratic formula, for $ax^2 + bx + c = 0$?
+Back:   $$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$
 ```
 
-**Cloze deletions** use double braces. Each one becomes its own card:
+**Cloze deletions** use double braces in the front. Each one becomes its own card, and
+the back is optional:
 
 ```
 The {{mitochondria}} is the powerhouse of the {{cell}}.
@@ -30,7 +30,7 @@ Number them to hide several together, and add a hint after `::`:
 {{c1::Paris}} is the capital of {{c2::France::country}}, on the {{c1::Seine}}.
 ```
 
-A preview appears under the field as you type. Click any card in the list to edit it in
+A preview appears under the boxes as you type. Click any card in the list to edit it in
 place.
 
 ### Formatting
@@ -95,7 +95,7 @@ to switch), and everything is kept there as plain files:
 ```
 MyCards/
   Spanish/                    a folder is a deck; folders nest
-    20261229-201403.md        one note per file, exactly what you typed
+    20261229-201403.md        one note per file: front, a line with only ---, back
     deck.json                 only if the deck's settings differ from the defaults
   media/                      pasted images
   .panki/

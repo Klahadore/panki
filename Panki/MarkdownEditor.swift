@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A plain-text editor for markdown. ⌘↩ submits, Esc cancels (or leaves the field), and
-/// pasting an image stores it and inserts a markdown image link.
+/// A plain-text editor for markdown. ⌘↩ submits, Tab and ⇧Tab move to the neighbouring
+/// field, Esc cancels (or leaves the field), and pasting an image stores it and inserts a
+/// markdown image link.
 struct MarkdownEditor: NSViewRepresentable {
     @Binding var text: String
     /// Change this value to move keyboard focus into the editor.
@@ -12,6 +13,9 @@ struct MarkdownEditor: NSViewRepresentable {
     var label = "Card text"
     var onSubmit: () -> Void = {}
     var onCancel: (() -> Void)?
+    /// Called for Tab and ⇧Tab. Without these the keys do what the system does.
+    var onTab: (() -> Void)?
+    var onBacktab: (() -> Void)?
     /// Stores image data with the given file extension and returns its file name.
     var saveImage: ((Data, String) -> String?)?
 
@@ -55,6 +59,8 @@ struct MarkdownEditor: NSViewRepresentable {
         context.coordinator.text = $text
         textView.onSubmit = onSubmit
         textView.onCancel = onCancel
+        textView.onTab = onTab
+        textView.onBacktab = onBacktab
         textView.saveImage = saveImage
         if textView.string != text { textView.string = text }
         if context.coordinator.focusToken != focusToken {
@@ -86,6 +92,8 @@ struct MarkdownEditor: NSViewRepresentable {
 final class EditorTextView: NSTextView {
     var onSubmit: (() -> Void)?
     var onCancel: (() -> Void)?
+    var onTab: (() -> Void)?
+    var onBacktab: (() -> Void)?
     var saveImage: ((Data, String) -> String?)?
 
     private static let returnKey: UInt16 = 36
@@ -99,6 +107,15 @@ final class EditorTextView: NSTextView {
             return true
         }
         return super.performKeyEquivalent(with: event)
+    }
+
+    // ⌥Tab still types a tab character.
+    override func insertTab(_ sender: Any?) {
+        if let onTab { onTab() } else { super.insertTab(sender) }
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        if let onBacktab { onBacktab() } else { super.insertBacktab(sender) }
     }
 
     override func cancelOperation(_ sender: Any?) {
