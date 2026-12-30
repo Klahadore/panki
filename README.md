@@ -8,8 +8,8 @@ Native Swift and SwiftUI. macOS 14 or later. MIT licensed.
 
 ## Writing cards
 
-Click **Cards** (or press ⌘N) to see your cards. At the top there are two boxes, Front and Back. Type the front, press Tab,
-type the back, and press ⌘↩ to add the card. The cursor returns to the front for the next
+Click **Cards** (or press ⌘N) to see your cards. At the top there are two boxes, Front and Back, and a small one for tags. Type the front,
+press Tab, type the back, and press ⌘↩ to add the card. The cursor returns to the front for the next
 one.
 
 ```
@@ -35,6 +35,22 @@ and typing `}}` moves past the end. Select some text and type `{` to wrap it.
 
 A preview appears under the boxes as you type. Click any card in the list to edit it in
 place.
+
+### Tags
+
+Tags are written the way Obsidian writes them: `#biology`, nested as
+`#biology/immunology`. In the Tags box you type them without the `#`; Space, comma or
+Return finishes one.
+
+- Tags you have used before are suggested as you type.
+- The last level is enough: typing `immunology` gives `#biology/immunology`, as long as
+  only one tag ends that way.
+- `:` works as the level separator too, so `biology:immunology` is saved as
+  `#biology/immunology`.
+- Searching the card list for `#biology` finds the cards with that tag.
+
+In the file, tags are the last line, after a blank line. Only a line made of nothing but
+tags counts, so a `#` elsewhere in a card is ordinary text.
 
 ### Formatting
 
@@ -104,7 +120,7 @@ to switch), and everything is kept there as plain files:
 ```
 MyCards/
   Spanish/                    a folder is a deck; folders nest
-    20261229-201403.md        one note per file: front, a line with only ---, back
+    20261229-201403.md        one note per file: front, a line with only ---, back, #tags
     deck.json                 only if the deck's settings differ from the defaults
   media/                      pasted images
   .panki/

@@ -46,7 +46,7 @@ public final class Vault {
     private let usesTrash: Bool
 
     static let formatVersion = 1
-    static let cacheVersion = 1
+    static let cacheVersion = 2
     static let mediaFolder = "media"
     static let settingsFile = "deck.json"
 
@@ -145,6 +145,11 @@ public final class Vault {
         CREATE INDEX reviews_date ON reviews(date);
         CREATE TABLE logs (name TEXT PRIMARY KEY, offset INTEGER NOT NULL);
         CREATE TABLE renames (old TEXT PRIMARY KEY, new TEXT NOT NULL);
+        CREATE TABLE tags (
+            noteID INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+            tag TEXT NOT NULL
+        );
+        CREATE INDEX tags_note ON tags(noteID);
         """
 
     /// Opens the cache, starting it afresh if it is missing, damaged or from another version.
@@ -335,6 +340,10 @@ public final class Vault {
         }
         for ordinal in existing.subtracting(wanted) {
             try db.run("DELETE FROM cards WHERE noteID = ? AND ordinal = ?", [id, ordinal])
+        }
+        try db.run("DELETE FROM tags WHERE noteID = ?", [id])
+        for tag in NoteParser.tags(text) {
+            try db.run("INSERT INTO tags (noteID, tag) VALUES (?, ?)", [id, tag])
         }
         return id
     }
@@ -658,6 +667,11 @@ public final class Vault {
             NoteSummary(
                 note: Self.note(row), cardCount: row.int(7), nextDue: row.optionalDate(8), suspended: row.bool(9))
         }
+    }
+
+    /// Every tag used anywhere in the folder, with the tags they are nested in, A to Z.
+    public func tags() throws -> [String] {
+        Tags.withAncestors(try db.query("SELECT DISTINCT tag FROM tags", [], { $0.string(0) }))
     }
 
     /// How many notes are in a deck and the decks inside it.

@@ -179,6 +179,14 @@ private struct NoteRow: View {
                     }
                 }
                 Spacer(minLength: 0)
+                let tags = NoteParser.tags(summary.note.text)
+                if !tags.isEmpty {
+                    Text(tags.map { "#\($0)" }.joined(separator: " "))
+                        .font(.callout)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .accessibilityLabel("Tags: \(tags.joined(separator: ", "))")
+                }
                 Text(status)
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.tertiary)

@@ -259,6 +259,11 @@ final class AppModel {
         }
     }
 
+    /// Every tag in use, for the tags box to suggest.
+    func knownTags() -> [String] {
+        (try? vault?.tags()) ?? []
+    }
+
     func saveImage(_ data: Data, fileExtension: String) -> String? {
         var name: String?
         attempt("Couldn't save the image") { vault in
