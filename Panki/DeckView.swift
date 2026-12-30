@@ -33,8 +33,7 @@ struct DeckView: View {
             .frame(maxWidth: 780)
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle(deck.name)
-        .hidingToolbarTitle()
+        .navigationTitle(model.windowTitle)
         .searchable(text: $search, prompt: "Search cards")
         .task(id: ReloadKey(revision: model.revision, search: search)) { load() }
     }
@@ -55,9 +54,8 @@ struct DeckView: View {
         let counts = model.counts(for: deck)
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(deck.name)
+                Text("Cards")
                     .font(.system(size: 30, weight: .bold))
-                    .lineLimit(2)
                 DueSummary(counts: counts)
             }
             Spacer()
@@ -243,18 +241,6 @@ struct DeckSettingsView: View {
         .frame(width: 300)
         .onChange(of: deck) { _, updated in
             model.update(updated)
-        }
-    }
-}
-
-extension View {
-    /// The deck name is already the page heading, so keep it out of the toolbar where possible.
-    @ViewBuilder
-    func hidingToolbarTitle() -> some View {
-        if #available(macOS 15.0, *) {
-            toolbar(removing: .title)
-        } else {
-            self
         }
     }
 }
