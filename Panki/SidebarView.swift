@@ -10,17 +10,30 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var model = model
         List(selection: $model.selection) {
-            Section("Decks") {
-                ForEach(model.decks) { deck in
-                    DeckRow(deck: deck, counts: model.counts(for: deck))
-                        .tag(deck.id)
-                        .contextMenu {
-                            Button("Rename…") {
-                                name = deck.name
-                                renaming = deck
+            // The folder itself: everything in it, studied together.
+            ForEach(model.decks.filter(\.isRoot)) { deck in
+                DeckRow(deck: deck, counts: model.counts(for: deck))
+                    .tag(deck.id)
+                    .contextMenu {
+                        Button("Show in Finder") { model.showInFinder(deck) }
+                    }
+            }
+            let folders = model.decks.filter { !$0.isRoot }
+            if !folders.isEmpty {
+                Section("Decks") {
+                    ForEach(folders) { deck in
+                        DeckRow(deck: deck, counts: model.counts(for: deck))
+                            .tag(deck.id)
+                            .contextMenu {
+                                Button("Rename…") {
+                                    name = deck.name
+                                    renaming = deck
+                                }
+                                Button("Show in Finder") { model.showInFinder(deck) }
+                                Divider()
+                                Button("Delete…", role: .destructive) { deleting = deck }
                             }
-                            Button("Delete…", role: .destructive) { deleting = deck }
-                        }
+                    }
                 }
             }
         }
@@ -59,7 +72,7 @@ struct SidebarView: View {
         ) { deck in
             Button("Delete Deck", role: .destructive) { model.delete(deck) }
         } message: { _ in
-            Text("All of its cards and their review history will be deleted. This can't be undone.")
+            Text("Its folder, with every card in it, will be moved to the Trash.")
         }
     }
 }
@@ -70,8 +83,9 @@ private struct DeckRow: View {
 
     var body: some View {
         HStack {
-            Label(deck.name, systemImage: "rectangle.stack")
+            Label(deck.name, systemImage: deck.isRoot ? "folder" : "rectangle.stack")
                 .lineLimit(1)
+                .padding(.leading, CGFloat(deck.depth) * 14)
             Spacer()
             if counts.total > 0 {
                 Text("\(counts.total)")

@@ -634,10 +634,12 @@ public final class Vault {
         root.appendingPathComponent(note.path)
     }
 
-    /// Notes directly in a deck's folder, newest first, optionally only those containing `search`.
+    /// Notes in a deck and the decks inside it, newest first, optionally only those
+    /// containing `search`.
     public func notes(deckID: Int64, search: String = "", limit: Int = 2000) throws -> [NoteSummary] {
         let term = search.trimmed
-        var values: [DatabaseValue?] = [deckID]
+        let scope = Self.inDeck(try deck(id: deckID).path)
+        var values = scope.values
         var filter = ""
         if !term.isEmpty {
             filter = "AND instr(lower(n.text), lower(?)) > 0"
@@ -649,7 +651,7 @@ public final class Vault {
             SELECT \(Self.noteColumns), COUNT(c.id),
                    MIN(CASE WHEN COALESCE(s.state, 0) != 0 THEN s.due END), COALESCE(MAX(s.suspended), 0)
             FROM notes n LEFT JOIN cards c ON c.noteID = n.id LEFT JOIN states s ON s.key = c.key
-            WHERE n.deckID = ? \(filter)
+            WHERE \(scope.sql) \(filter)
             GROUP BY n.id ORDER BY n.createdAt DESC, n.stem DESC LIMIT ?
             """, values
         ) { row in
@@ -658,8 +660,11 @@ public final class Vault {
         }
     }
 
+    /// How many notes are in a deck and the decks inside it.
     public func noteCount(deckID: Int64) throws -> Int {
-        try db.count("SELECT COUNT(*) FROM notes WHERE deckID = ?", [deckID])
+        guard let deck = try? deck(id: deckID) else { return 0 }
+        let scope = Self.inDeck(deck.path)
+        return try db.count("SELECT COUNT(*) FROM notes n WHERE \(scope.sql)", scope.values)
     }
 
     /// Suspended notes are kept but never shown for study.

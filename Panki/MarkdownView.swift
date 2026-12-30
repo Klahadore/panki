@@ -246,7 +246,7 @@ private struct MediaImage: View {
     private var localImage: NSImage? {
         // Only the file name is used, so a note can't point outside the media folder.
         let name = (source as NSString).lastPathComponent
-        guard !name.isEmpty, let folder = model.store?.mediaDirectory else { return nil }
+        guard !name.isEmpty, let folder = model.vault?.mediaDirectory else { return nil }
         return NSImage(contentsOf: folder.appendingPathComponent(name))
     }
 

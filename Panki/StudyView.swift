@@ -153,11 +153,11 @@ struct StudyView: View {
     // MARK: - Actions
 
     private func load() {
-        guard let store = model.store else { return }
+        guard let vault = model.vault else { return }
         do {
-            let next = try store.nextCard(deckID: deck.id)
+            let next = try vault.nextCard(deckID: deck.id)
             show(next)
-            nextDue = next == nil ? try store.nextLearningDue(deckID: deck.id) : nil
+            nextDue = next == nil ? try vault.nextLearningDue(deckID: deck.id) : nil
         } catch {
             model.alert = AlertMessage(title: "Couldn't load the next card", message: error.localizedDescription)
         }
@@ -170,7 +170,7 @@ struct StudyView: View {
         editing = false
         shownAt = Date()
         previews = [:]
-        if let next, let scheduler = try? model.store?.scheduler(for: next.card) {
+        if let next, let scheduler = try? model.vault?.scheduler(for: next.card) {
             previews = scheduler.preview(next.card, now: shownAt)
         }
     }
@@ -195,9 +195,9 @@ struct StudyView: View {
     }
 
     private func showUndoneCard() {
-        guard let card = model.undoneCard, let store = model.store else { return }
+        guard let card = model.undoneCard, let vault = model.vault else { return }
         answered = max(answered - 1, 0)
-        if let restored = try? store.studyItem(card) {
+        if let restored = try? vault.studyItem(card) {
             show(restored)
             nextDue = nil
         } else {
@@ -212,9 +212,9 @@ struct StudyView: View {
     }
 
     private func saveEdit(of item: StudyItem) {
-        guard model.updateNote(id: item.note.id, text: editText), let store = model.store else { return }
+        guard model.updateNote(id: item.note.id, text: editText), let vault = model.vault else { return }
         // The card may be gone if its cloze was removed; then move on.
-        if let card = try? store.card(id: item.card.id), let updated = try? store.studyItem(card) {
+        if let card = try? vault.card(id: item.card.id), let updated = try? vault.studyItem(card) {
             let wasRevealed = revealed
             show(updated)
             revealed = wasRevealed

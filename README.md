@@ -1,7 +1,8 @@
 # panki
 
 A flashcard app for the Mac with Anki's scheduling and none of its windows. Cards are
-plain markdown with LaTeX, written in one text field in the main window.
+plain markdown with LaTeX, written in one text field in the main window, and saved as
+markdown files in a folder you choose.
 
 Native Swift and SwiftUI. macOS 14 or later. MIT licensed.
 
@@ -41,7 +42,7 @@ place.
 | fenced code blocks and tables | code and tables |
 | `$x^2$` or `\(x^2\)` | inline math |
 | `$$…$$` or `\[…\]` | display math |
-| paste an image | the image, stored with your collection |
+| paste an image | the image, saved in the folder's `media/` |
 
 LaTeX is typeset natively with [SwiftMath](https://github.com/mgriebling/SwiftMath). It
 covers math mode (fractions, roots, sums, matrices, `aligned`, `cases` and so on), not
@@ -88,13 +89,44 @@ over. Scheduling history, media and `.apkg` files are not imported.
 
 ## Your data
 
-Everything lives in one SQLite file, with pasted images beside it:
+panki works on a folder. Choose one the first time you open the app (File → Open Folder…
+to switch), and everything is kept there as plain files:
 
 ```
-~/Library/Containers/io.github.klahadore.panki/Data/Library/Application Support/panki/
+MyCards/
+  Spanish/                    a folder is a deck; folders nest
+    20261229-201403.md        one note per file, exactly what you typed
+    deck.json                 only if the deck's settings differ from the defaults
+  media/                      pasted images
+  .panki/
+    format                    format version
+    reviews/
+      mac-1a2b3c4d.jsonl      review history, one file per Mac
 ```
 
-The app is sandboxed and makes no network requests except to load images you link by URL.
+- **Notes are yours to edit.** Write, rename, move or delete the files in any editor, or
+  in Finder; panki notices while it is open. Moving a file to another folder moves the
+  card to that deck. YAML front matter at the top of a file is skipped, so the folder
+  also works as an Obsidian vault.
+- **A file is a card when it parses as one.** A `.md` file without a `---` line or a
+  cloze is listed as "not a card yet" and never studied.
+- **File names must be unique in the whole folder**, because a card's history is tied to
+  its file name. Renaming a file without changing its contents keeps its history;
+  renaming and editing it while panki is closed makes it a new card.
+- **Scheduling never touches your notes.** Each answer appends one line of JSON to this
+  Mac's log in `.panki/reviews/`. A card's schedule is its latest line across all logs;
+  a card with no lines is new.
+- **Syncing is whatever you already use.** Put the folder in iCloud Drive, Dropbox or a
+  git repository. Each Mac writes only its own log, so two Macs never edit the same
+  file; if both review the same card, the later answer wins.
+- **Deleting moves files to the Trash.** History stays in the log, so putting a file
+  back restores its schedule.
+
+panki also keeps an index in its caches folder to stay fast. It is rebuilt from the
+files whenever needed and holds nothing that isn't in your folder.
+
+The app is sandboxed: it can reach only the folder you chose, and makes no network
+requests except to load images you link by URL.
 
 ## Building
 
@@ -118,9 +150,9 @@ cd PankiCore && swift test
 
 | Path | Contents |
 | --- | --- |
-| `PankiCore/` | FSRS, scheduler, SQLite store, markdown and cloze parsing, import; tests |
+| `PankiCore/` | FSRS, scheduler, the folder vault and review log, markdown and cloze parsing, import; tests |
 | `Panki/` | The SwiftUI app |
 | `scripts/make-icon.swift` | Regenerates the app icon |
 
-To run against a scratch collection instead of your own, pass `-collection <path>` with a
-path inside the app's container.
+To run against a scratch folder instead of your own, pass `-vault <path>` with a path
+inside the app's container.

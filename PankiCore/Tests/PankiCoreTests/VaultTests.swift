@@ -86,7 +86,8 @@ final class ScratchFolder {
 
         // A file that isn't a card yet is listed but never studied.
         let listed = try vault.notes(deckID: spanish.id)
-        #expect(Set(listed.map(\.note.stem)) == ["hola", "ideas"])
+        #expect(Set(listed.map(\.note.stem)) == ["adios", "hola", "ideas"])
+        #expect(try vault.noteCount(deckID: vault.deck(path: "Spanish/Verbs").id) == 1)
         #expect(listed.first { $0.note.stem == "ideas" }?.cardCount == 0)
         // A deck's counts include the decks inside it.
         #expect(try vault.counts(deckID: spanish.id, now: now).new == 2)
