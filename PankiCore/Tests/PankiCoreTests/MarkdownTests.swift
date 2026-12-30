@@ -180,6 +180,14 @@ import Testing
         #expect(faces[1].back == "Paris and **{a::b}**")
     }
 
+    @Test func unnumberedClozesAvoidHandNumberedOnes() {
+        let faces = NoteParser.faces("{{a}} {{c1::b}} {{c}} {{c3::d}} {{e}}")
+        #expect(faces.map(\.ordinal) == [1, 2, 3, 4, 5])
+        #expect(faces[0].front == "a **[...]** c d e")
+        #expect(faces[1].front == "**[...]** b c d e")
+        #expect(faces[3].front == "a b **[...]** d e")
+    }
+
     @Test func unclosedClozeIsIgnored() {
         #expect(NoteParser.faces("{{never closed").isEmpty)
         #expect(NoteParser.faces("{{}} empty").isEmpty)

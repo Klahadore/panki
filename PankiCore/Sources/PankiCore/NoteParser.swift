@@ -82,7 +82,7 @@ public enum NoteParser {
     static func clozes(in text: String) -> [Cloze] {
         let spans = InlineScanner.spans(in: text)
         var clozes: [Cloze] = []
-        var unnumbered = 0
+        var explicit = Set<Int>()
         var search = text.startIndex
 
         while let open = text.range(of: "{{", range: search..<text.endIndex) {
@@ -106,7 +106,7 @@ public enum NoteParser {
                 search = open.upperBound
                 continue
             }
-            if number == nil { unnumbered += 1 }
+            if let number { explicit.insert(number) }
 
             var hint: String?
             if let separator = topLevelSeparator(content) {
@@ -114,9 +114,17 @@ public enum NoteParser {
                 content = content[..<separator.lowerBound]
             }
             clozes.append(Cloze(
-                range: open.lowerBound..<close.upperBound, number: number ?? unnumbered,
+                range: open.lowerBound..<close.upperBound, number: number ?? 0,
                 text: String(content), hint: hint, context: context))
             search = close.upperBound
+        }
+
+        // Unnumbered clozes take the numbers that hand-numbered ones haven't used.
+        var next = 1
+        for index in clozes.indices where clozes[index].number == 0 {
+            while explicit.contains(next) { next += 1 }
+            clozes[index].number = next
+            next += 1
         }
         return clozes
     }
