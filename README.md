@@ -30,6 +30,9 @@ Number them to hide several together, and add a hint after `::`:
 {{c1::Paris}} is the capital of {{c2::France::country}}, on the {{c1::Seine}}.
 ```
 
+Brackets and quotes close themselves: typing `{{` gives `{{}}` with the cursor inside,
+and typing `}}` moves past the end. Select some text and type `{` to wrap it.
+
 A preview appears under the boxes as you type. Click any card in the list to edit it in
 place.
 
