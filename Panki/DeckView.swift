@@ -40,10 +40,10 @@ struct DeckView: View {
     }
 
     private func load() {
-        guard let store = model.store else { return }
+        guard let vault = model.vault else { return }
         do {
-            notes = try store.notes(deckID: deck.id, search: search)
-            total = try store.noteCount(deckID: deck.id)
+            notes = try vault.notes(deckID: deck.id, search: search)
+            total = try vault.noteCount(deckID: deck.id)
         } catch {
             model.alert = AlertMessage(title: "Couldn't load the cards", message: error.localizedDescription)
         }
@@ -187,21 +187,25 @@ private struct NoteRow: View {
             }
             .padding(.vertical, 9)
             .contentShape(Rectangle())
-            .opacity(summary.suspended ? 0.5 : 1)
+            .opacity(summary.suspended || summary.cardCount == 0 ? 0.5 : 1)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Edits this card")
         .contextMenu {
             Button("Edit", action: onEdit)
-            Button(summary.suspended ? "Resume" : "Suspend") {
-                model.setSuspended(!summary.suspended, noteID: summary.id)
+            if summary.cardCount > 0 {
+                Button(summary.suspended ? "Resume" : "Suspend") {
+                    model.setSuspended(!summary.suspended, noteID: summary.id)
+                }
             }
+            Button("Show in Finder") { model.showInFinder(summary.note) }
             Divider()
             Button("Delete", role: .destructive) { model.deleteNote(id: summary.id) }
         }
     }
 
     private var status: String {
+        if summary.cardCount == 0 { return "not a card yet" }
         if summary.suspended { return "suspended" }
         guard let due = summary.nextDue else { return "new" }
         let delay = due.timeIntervalSinceNow

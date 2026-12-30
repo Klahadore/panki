@@ -19,8 +19,10 @@ struct PankiApp: App {
                     .disabled(model.selectedDeck == nil)
                 Button("New Deck…") { model.creatingDeck = true }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
-                    .disabled(model.store == nil)
+                    .disabled(model.vault == nil)
                 Divider()
+                Button("Open Folder…") { model.chooseFolder() }
+                    .keyboardShortcut("o")
                 Button("Import…") { model.importing = true }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                     .disabled(model.selectedDeck == nil)
@@ -36,13 +38,17 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         Group {
-            if let message = model.startupError {
+            if model.vault == nil {
                 ContentUnavailableView {
-                    Label("panki couldn't open your collection", systemImage: "exclamationmark.triangle")
+                    Label("Choose a folder for your cards", systemImage: "folder")
                 } description: {
-                    Text(message)
+                    Text(model.openError
+                        ?? "panki keeps every card as a markdown file in a folder you pick. Start with an empty folder, or open one that already has cards.")
                 } actions: {
-                    Button("Quit") { NSApplication.shared.terminate(nil) }
+                    Button("Choose Folder…") { model.chooseFolder() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .keyboardShortcut(.defaultAction)
                 }
             } else {
                 NavigationSplitView {
@@ -89,7 +95,9 @@ struct RootView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { model.refreshCounts() }
+            guard phase == .active else { return }
+            model.folderChanged()
+            model.refreshCounts()
         }
     }
 }

@@ -19,7 +19,7 @@ public enum NoteParser {
 
     /// Splits at the first line that is exactly `---`. Lines inside code fences don't count.
     public static func split(_ text: String) -> (front: String, back: String?) {
-        let lines = text.components(separatedBy: "\n")
+        let lines = body(text).components(separatedBy: "\n")
         var inFence = false
         for (index, line) in lines.enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -31,6 +31,21 @@ public enum NoteParser {
             }
         }
         return (text.trimmed, nil)
+    }
+
+    /// The text without YAML front matter. A leading `---` block of `key: value` lines is
+    /// skipped so that files can carry metadata for other tools, such as Obsidian tags.
+    public static func body(_ text: String) -> String {
+        let lines = text.components(separatedBy: "\n")
+        guard lines.first?.trimmingCharacters(in: .whitespaces) == separator,
+              let end = lines.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == separator })
+        else { return text }
+        let looksLikeYAML = lines[1..<end].allSatisfy { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return trimmed.isEmpty || trimmed.contains(":") || trimmed.hasPrefix("-") || trimmed.hasPrefix("#")
+        }
+        guard looksLikeYAML else { return text }
+        return lines[(end + 1)...].joined(separator: "\n")
     }
 
     /// The cards this note makes. Empty means the text isn't a complete card yet.
