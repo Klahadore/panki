@@ -1,0 +1,17 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test PankiCore
+        run: swift test
+        working-directory: PankiCore
+      - name: Build app
+        run: xcodebuild -project Panki.xcodeproj -scheme Panki -configuration Debug CODE_SIGNING_ALLOWED=NO build
