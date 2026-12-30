@@ -1,8 +1,9 @@
 import AppKit
+import PankiCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A plain-text editor for markdown. ⌘↩ submits, Tab and ⇧Tab move to the neighbouring
+/// A plain-text editor for markdown. Brackets and quotes close themselves, ⌘↩ submits, Tab and ⇧Tab move to the neighbouring
 /// field, Esc cancels (or leaves the field), and pasting an image stores it and inserts a
 /// markdown image link.
 struct MarkdownEditor: NSViewRepresentable {
@@ -62,7 +63,13 @@ struct MarkdownEditor: NSViewRepresentable {
         textView.onTab = onTab
         textView.onBacktab = onBacktab
         textView.saveImage = saveImage
-        if textView.string != text { textView.string = text }
+        if textView.string != text {
+            textView.string = text
+            // Undo steps recorded against the old text can't be applied to the new one.
+            if let storage = textView.textStorage {
+                textView.undoManager?.removeAllActions(withTarget: storage)
+            }
+        }
         if context.coordinator.focusToken != focusToken {
             context.coordinator.focusToken = focusToken
             focus(textView)
@@ -107,6 +114,28 @@ final class EditorTextView: NSTextView {
             return true
         }
         return super.performKeyEquivalent(with: event)
+    }
+
+    // Brackets and quotes close themselves; see AutoPair.
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        let range = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
+        guard !hasMarkedText(), let typed = string as? String,
+              let edit = AutoPair.typing(typed, in: self.string, selection: range)
+        else { return super.insertText(string, replacementRange: replacementRange) }
+        apply(edit)
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        guard !hasMarkedText(), let edit = AutoPair.deletingBackward(in: string, selection: selectedRange())
+        else { return super.deleteBackward(sender) }
+        apply(edit)
+    }
+
+    private func apply(_ edit: AutoPair.Edit) {
+        if edit.range.length > 0 || !edit.replacement.isEmpty {
+            super.insertText(edit.replacement, replacementRange: edit.range)
+        }
+        setSelectedRange(edit.selection)
     }
 
     // ⌥Tab still types a tab character.
