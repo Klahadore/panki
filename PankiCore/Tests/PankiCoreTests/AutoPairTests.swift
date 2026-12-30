@@ -76,6 +76,22 @@ import Testing
         #expect(type("⌫", into: "a|b") == "|b")
     }
 
+    @Test func dollarSignsCloseAroundMath() {
+        #expect(type("$") == "$|$")
+        #expect(type("$x^2$") == "$x^2$|")
+        #expect(type("$$") == "$$|$$")
+        #expect(type("$$E = mc^2$$") == "$$E = mc^2$$|")
+        #expect(type("$\\frac{a}{b}$ done") == "$\\frac{a}{b}$ done|")
+        #expect(type("$", into: "|x^2|") == "$|x^2|$")
+        #expect(type("$", into: "|word") == "$|word")
+        #expect(type("$⌫") == "|")
+        #expect(type("$$⌫") == "$|$")
+        #expect(type("$$⌫⌫") == "|")
+        #expect(type("$", into: "a $x| b") == "a $x$| b")
+        #expect(type("$a$ and $$b$$ and $c$") == "$a$ and $$b$$ and $c$|")
+        #expect(type("$", into: "costs \\$5 and |") == "costs \\$5 and $|$")
+    }
+
     @Test func emojiAndAccentsDoNotConfuseIt() {
         #expect(type("(", into: "👍|") == "👍(|)")
         #expect(type(")", into: "(é|)") == "(é)|")
