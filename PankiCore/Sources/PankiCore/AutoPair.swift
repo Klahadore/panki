@@ -1,8 +1,9 @@
 import Foundation
 
-/// Editor behaviour for brackets and quotes: typing an opener adds its closer, typing a
+/// Editor behaviour for brackets, quotes and the `$` around LaTeX: typing an opener adds its closer, typing a
 /// closer that is already there steps over it, and deleting an opener takes its empty
 /// closer with it. So `{{` gives `{{}}` with the cursor in the middle, and `}}` leaves.
+/// A second `$` inside an empty `$$` makes `$$$$`, for display math.
 ///
 /// Ranges are in UTF-16 units, as text views use.
 public enum AutoPair {
@@ -15,7 +16,7 @@ public enum AutoPair {
         public var selection: NSRange
     }
 
-    static let closers: [Character: Character] = ["{": "}", "(": ")", "[": "]", "\"": "\"", "'": "'"]
+    static let closers: [Character: Character] = ["{": "}", "(": ")", "[": "]", "\"": "\"", "'": "'", "$": "$"]
 
     private static func isQuote(_ character: Character) -> Bool { character == "\"" || character == "'" }
     private static func isWord(_ character: Character?) -> Bool {
@@ -41,6 +42,19 @@ public enum AutoPair {
                 return Edit(
                     range: selection, replacement: typed + selected + String(closer),
                     selection: NSRange(location: selection.location + 1, length: selection.length))
+            }
+            if character == "$" {
+                let math = dollars(in: string, before: selection.location)
+                if math.insidePair {
+                    // Between two `$`: if they close display math, leave it; if they are
+                    // an empty pair, a second one starts display math, `$$|$$`.
+                    if math.count % 2 == 1 { return stepOver }
+                    return Edit(
+                        range: selection, replacement: "$$",
+                        selection: NSRange(location: selection.location + 1, length: 0))
+                }
+                // Math is already open here, so this one closes it.
+                if math.count % 2 == 1 { return after == "$" ? stepOver : nil }
             }
             if isQuote(character) {
                 if after == character { return stepOver }
@@ -72,6 +86,31 @@ public enum AutoPair {
         return Edit(
             range: NSRange(location: selection.location - 1, length: 2), replacement: "",
             selection: NSRange(location: selection.location - 1, length: 0))
+    }
+
+    /// Counts the math delimiters before `location`, taking `$$` as one and skipping `\$`.
+    /// `insidePair` is true when `location` is in the middle of a `$$`.
+    private static func dollars(in string: NSString, before location: Int) -> (count: Int, insidePair: Bool) {
+        let dollar: unichar = 0x24, backslash: unichar = 0x5C
+        var count = 0
+        var index = 0
+        while index < location {
+            let unit = string.character(at: index)
+            if unit == backslash {
+                index += 2
+            } else if unit == dollar {
+                if index + 1 < string.length, string.character(at: index + 1) == dollar {
+                    if index + 1 == location { return (count, true) }
+                    index += 2
+                } else {
+                    index += 1
+                }
+                count += 1
+            } else {
+                index += 1
+            }
+        }
+        return (count, false)
     }
 
     private static func character(in string: NSString, startingAt location: Int) -> Character? {
