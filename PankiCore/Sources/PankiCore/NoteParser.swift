@@ -68,36 +68,104 @@ public enum NoteParser {
     // MARK: - Cloze
 
     struct Cloze {
+        enum Context { case text, code, math }
         var range: Range<String.Index>
         var number: Int
         var text: String
         var hint: String?
+        var context: Context
     }
 
-    private static let clozePattern = try! NSRegularExpression(
-        pattern: #"\{\{(?:c(\d+)::)?(.+?)(?:::(.+?))?\}\}"#,
-        options: [.dotMatchesLineSeparators]
-    )
-
+    /// Finds `{{…}}` markers. Braces inside a cloze are matched, so LaTeX such as
+    /// `{{c1::\frac{a}{b}}}` works. Inside math or code only numbered clozes count,
+    /// because `{{` is ordinary syntax there (`e^{{x}}`).
     static func clozes(in text: String) -> [Cloze] {
-        let matches = clozePattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        let spans = InlineScanner.spans(in: text)
+        var clozes: [Cloze] = []
         var unnumbered = 0
-        return matches.compactMap { match in
-            guard let range = Range(match.range, in: text),
-                  let body = Range(match.range(at: 2), in: text) else { return nil }
-            let number: Int
-            if let explicit = Range(match.range(at: 1), in: text), let value = Int(text[explicit]) {
-                number = value
-            } else {
-                unnumbered += 1
-                number = unnumbered
+        var search = text.startIndex
+
+        while let open = text.range(of: "{{", range: search..<text.endIndex) {
+            guard let close = closingBraces(text, from: open.upperBound) else { break }
+            let body = text[open.upperBound..<close.lowerBound]
+            let context: Cloze.Context
+            switch spans.first(where: { $0.range.contains(open.lowerBound) })?.kind {
+            case .math: context = .math
+            case .code: context = .code
+            case nil: context = .text
             }
-            let hint = Range(match.range(at: 3), in: text).map { String(text[$0]) }
-            return Cloze(range: range, number: number, text: String(text[body]), hint: hint)
+
+            var content = body
+            var number: Int?
+            if content.hasPrefix("c"), let separator = content.range(of: "::"),
+               let value = Int(content[content.index(after: content.startIndex)..<separator.lowerBound]) {
+                number = value
+                content = content[separator.upperBound...]
+            }
+            guard !content.trimmed.isEmpty, number != nil || context == .text else {
+                search = open.upperBound
+                continue
+            }
+            if number == nil { unnumbered += 1 }
+
+            var hint: String?
+            if let separator = topLevelSeparator(content) {
+                hint = String(content[separator.upperBound...])
+                content = content[..<separator.lowerBound]
+            }
+            clozes.append(Cloze(
+                range: open.lowerBound..<close.upperBound, number: number ?? unnumbered,
+                text: String(content), hint: hint, context: context))
+            search = close.upperBound
         }
+        return clozes
     }
 
-    /// Replaces every cloze marker. The target is hidden (or bolded when revealed);
+    /// The `}}` that closes a cloze, skipping over balanced `{…}` pairs inside it.
+    private static func closingBraces(_ text: String, from start: String.Index) -> Range<String.Index>? {
+        var depth = 0
+        var index = start
+        while index < text.endIndex {
+            let character = text[index]
+            let next = text.index(after: index)
+            if character == "\\" {
+                index = text.index(index, offsetBy: 2, limitedBy: text.endIndex) ?? text.endIndex
+                continue
+            }
+            if character == "{" {
+                depth += 1
+            } else if character == "}" {
+                if depth > 0 {
+                    depth -= 1
+                } else if next < text.endIndex, text[next] == "}" {
+                    return index..<text.index(after: next)
+                }
+            }
+            index = next
+        }
+        return nil
+    }
+
+    /// The first `::` that isn't inside braces, which separates a cloze from its hint.
+    private static func topLevelSeparator(_ content: Substring) -> Range<Substring.Index>? {
+        var depth = 0
+        var index = content.startIndex
+        while index < content.endIndex {
+            let character = content[index]
+            if character == "{" { depth += 1 }
+            if character == "}" { depth = max(depth - 1, 0) }
+            if character == ":", depth == 0 {
+                let next = content.index(after: index)
+                if next < content.endIndex, content[next] == ":", index > content.startIndex {
+                    return index..<content.index(after: next)
+                }
+            }
+            index = content.index(after: index)
+        }
+        return nil
+    }
+
+    /// Replaces every cloze marker. The target is hidden (or highlighted when revealed);
     /// the others show as plain text.
     private static func render(_ text: String, _ clozes: [Cloze], target: Int?, reveal: Bool) -> String {
         var result = text
@@ -105,10 +173,18 @@ public enum NoteParser {
             let replacement: String
             if cloze.number != target {
                 replacement = cloze.text
-            } else if reveal {
-                replacement = "**\(cloze.text.trimmed)**"
             } else {
-                replacement = "**[\(cloze.hint?.trimmed ?? "...")]**"
+                let hint = cloze.hint?.trimmed
+                switch cloze.context {
+                case .text:
+                    replacement = reveal ? "**\(cloze.text.trimmed)**" : "**[\(hint ?? "...")]**"
+                case .code:
+                    replacement = reveal ? cloze.text : "[\(hint ?? "...")]"
+                case .math:
+                    replacement = reveal
+                        ? "\\boxed{\(cloze.text)}"
+                        : "\\boxed{\(hint.map { "\\text{\($0)}" } ?? "\\ldots")}"
+                }
             }
             result.replaceSubrange(cloze.range, with: replacement)
         }
@@ -126,6 +202,6 @@ public enum NoteParser {
     }
 }
 
-extension String {
+extension StringProtocol {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
