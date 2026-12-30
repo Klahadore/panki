@@ -40,10 +40,12 @@ struct StudyView: View {
                 answerBar
             } else if loaded {
                 finished
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Spacer()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle(model.windowTitle)
         .task { load() }
         .task(id: nextDue) { await waitForNextCard() }
