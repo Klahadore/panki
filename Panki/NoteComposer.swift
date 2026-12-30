@@ -1,11 +1,11 @@
 import PankiCore
 import SwiftUI
 
-/// The one place cards are written: a box for the front and a box for the back, with a
-/// live preview underneath. Tab moves between the boxes. Used in the deck view to add
+/// The one place cards are written: a box for the front, a box for the back and a small
+/// one for tags, with a live preview underneath. Tab moves between the boxes. Used in the deck view to add
 /// cards and wherever a card is edited.
 ///
-/// `text` is the note as it is saved, with the front and back separated by a `---` line.
+/// `text` is the note as it is saved: front, a `---` line, back, then a line of `#tags`.
 struct NoteComposer: View {
     @Environment(AppModel.self) private var model
     @Binding var text: String
@@ -20,8 +20,11 @@ struct NoteComposer: View {
     @State private var header = ""
     @State private var front = ""
     @State private var back = ""
+    @State private var tags: [String] = []
+    @State private var knownTags: [String] = []
     @State private var frontFocus = 0
     @State private var backFocus = 0
+    @State private var tagsFocus = 0
 
     private var faces: [CardFace] { NoteParser.faces(text) }
     private func isBlank(_ value: String) -> Bool {
@@ -34,11 +37,24 @@ struct NoteComposer: View {
         VStack(spacing: 0) {
             field(
                 $front, placeholder: "Front", focusToken: focusToken + frontFocus, autofocus: autofocus,
-                onTab: { backFocus += 1 }, onBacktab: { backFocus += 1 })
+                onTab: { backFocus += 1 }, onBacktab: { tagsFocus += 1 })
             Divider()
             field(
                 $back, placeholder: "Back", focusToken: backFocus, autofocus: false,
-                onTab: { frontFocus += 1 }, onBacktab: { frontFocus += 1 })
+                onTab: { tagsFocus += 1 }, onBacktab: { frontFocus += 1 })
+            Divider()
+            HStack(spacing: 6) {
+                Image(systemName: "number")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+                TagField(
+                    tags: $tags, known: knownTags, focusToken: tagsFocus,
+                    onSubmit: submit, onCancel: onCancel,
+                    onTab: { frontFocus += 1 }, onBacktab: { backFocus += 1 })
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 32)
 
             if !isEmpty {
                 Divider()
@@ -79,6 +95,8 @@ struct NoteComposer: View {
         .onChange(of: text) { _, _ in load() }
         .onChange(of: front) { _, _ in store() }
         .onChange(of: back) { _, _ in store() }
+        .onChange(of: tags) { _, _ in store() }
+        .task(id: model.revision) { knownTags = model.knownTags() }
     }
 
     private func field(
@@ -108,7 +126,7 @@ struct NoteComposer: View {
     /// while typing, the boxes are ahead of it by a trailing space or newline.
     private func load() {
         guard text != composed else { return }
-        (header, front, back) = NoteParser.fields(text)
+        (header, front, back, tags) = NoteParser.fields(text)
     }
 
     private func store() {
@@ -116,7 +134,7 @@ struct NoteComposer: View {
     }
 
     private var composed: String {
-        isEmpty ? "" : NoteParser.compose(header: header, front: front, back: back)
+        isEmpty ? "" : NoteParser.compose(header: header, front: front, back: back, tags: tags)
     }
 
     private func submit() {
@@ -134,7 +152,7 @@ struct NoteComposer: View {
 
     private var hint: String {
         if isEmpty {
-            return "Tab moves between front and back. Or wrap words in {{braces}} to hide them. Markdown and $LaTeX$ work."
+            return "Tab moves between the boxes. Or wrap words in {{braces}} to hide them. Markdown and $LaTeX$ work."
         }
         if faces.isEmpty {
             return isBlank(front)

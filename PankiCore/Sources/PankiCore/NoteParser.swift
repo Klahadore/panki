@@ -11,7 +11,8 @@ public struct CardFace: Hashable, Sendable {
 
 /// Turns the markdown a user typed into cards.
 ///
-/// Basic card: front, a line containing only `---`, then back.
+/// Basic card: front, a line containing only `---`, then back. A last line made only of
+/// `#tags` holds the note's tags and is not part of either side.
 /// Cloze: wrap anything in `{{…}}`; each one becomes its own card. `{{c1::…}}` numbers
 /// them by hand (same number = hidden together) and `{{…::hint}}` adds a hint.
 public enum NoteParser {
@@ -19,7 +20,8 @@ public enum NoteParser {
 
     /// Splits at the first line that is exactly `---`. Lines inside code fences don't count.
     public static func split(_ text: String) -> (front: String, back: String?) {
-        let lines = body(text).components(separatedBy: "\n")
+        let content = content(text)
+        let lines = content.components(separatedBy: "\n")
         var inFence = false
         for (index, line) in lines.enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -30,7 +32,27 @@ public enum NoteParser {
                 return (front.trimmed, back.trimmed)
             }
         }
-        return (text.trimmed, nil)
+        return (content.trimmed, nil)
+    }
+
+    /// The note's tags, such as ["biology/immunology"], from its last line.
+    public static func tags(_ text: String) -> [String] {
+        tagLine(in: body(text))?.tags ?? []
+    }
+
+    /// The text that makes the card: no front matter and no tags line.
+    static func content(_ text: String) -> String {
+        let body = body(text)
+        guard let found = tagLine(in: body) else { return body }
+        return body.components(separatedBy: "\n")[..<found.index].joined(separator: "\n")
+    }
+
+    /// The last line with anything on it, if it holds only tags.
+    private static func tagLine(in body: String) -> (index: Int, tags: [String])? {
+        let lines = body.components(separatedBy: "\n")
+        guard let index = lines.lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
+              let tags = Tags.parseLine(lines[index]) else { return nil }
+        return (index, tags)
     }
 
     /// The text without YAML front matter. A leading `---` block of `key: value` lines is
@@ -50,19 +72,21 @@ public enum NoteParser {
 
     /// A note's text as the pieces an editor shows: the front and the back, plus any
     /// front matter, which is kept as it is.
-    public static func fields(_ text: String) -> (header: String, front: String, back: String) {
-        let content = body(text)
-        let header = String(text.dropLast(content.count))
-        let (front, back) = split(content)
-        return (header, front, back ?? "")
+    public static func fields(_ text: String) -> (header: String, front: String, back: String, tags: [String]) {
+        let header = String(text.dropLast(body(text).count))
+        let (front, back) = split(text)
+        return (header, front, back ?? "", tags(text))
     }
 
     /// Puts the pieces back together as the text of a note file. A back is optional,
     /// since a cloze note doesn't need one.
-    public static func compose(header: String = "", front: String, back: String) -> String {
+    public static func compose(header: String = "", front: String, back: String, tags: [String] = []) -> String {
         let back = back.trimmed
         let front = escapingSeparators(front.trimmed)
-        return header + (back.isEmpty ? front : "\(front)\n\(separator)\n\(back)")
+        var text = back.isEmpty ? front : "\(front)\n\(separator)\n\(back)"
+        let tagLine = Tags.line(tags)
+        if !tagLine.isEmpty { text += "\n\n" + tagLine }
+        return header + text
     }
 
     /// A `---` line in the front would be read as the end of the front. `***` draws the
