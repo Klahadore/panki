@@ -21,6 +21,8 @@ struct NoteComposer: View {
     @State private var front = ""
     @State private var back = ""
     @State private var tags: [String] = []
+    /// A tag typed into the tags box but not finished with Space or Return.
+    @State private var pendingTag = ""
     @State private var knownTags: [String] = []
     @State private var frontFocus = 0
     @State private var backFocus = 0
@@ -49,7 +51,7 @@ struct NoteComposer: View {
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
                 TagField(
-                    tags: $tags, known: knownTags, focusToken: tagsFocus,
+                    tags: $tags, typed: $pendingTag, known: knownTags, focusToken: tagsFocus,
                     onSubmit: submit, onCancel: onCancel,
                     onTab: { frontFocus += 1 }, onBacktab: { backFocus += 1 })
             }
@@ -91,12 +93,15 @@ struct NoteComposer: View {
         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
+        // Outside the clipping, and above whatever comes after, so the list can hang down.
+        .tagMenu()
+        .zIndex(1)
         .onAppear(perform: load)
         .onChange(of: text) { _, _ in load() }
         .onChange(of: front) { _, _ in store() }
         .onChange(of: back) { _, _ in store() }
         .onChange(of: tags) { _, _ in store() }
-        .task(id: model.revision) { knownTags = model.knownTags() }
+        .task(id: model.tagRevision) { knownTags = model.knownTags() }
     }
 
     private func field(
@@ -139,6 +144,13 @@ struct NoteComposer: View {
 
     private func submit() {
         guard !faces.isEmpty else { return }
+        // A tag still being typed belongs to this card, not the next one.
+        if let tag = Tags.resolve(pendingTag, known: knownTags),
+           !tags.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) {
+            tags.append(tag)
+        }
+        pendingTag = ""
+        store()
         onSubmit()
         // Ready for the next card.
         frontFocus += 1

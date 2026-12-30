@@ -24,6 +24,11 @@ struct PankiApp: App {
                 Button("Import…") { model.importing = true }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                     .disabled(model.selectedDeck == nil)
+                if let name = model.obsidianVaultName {
+                    Button("Stop Using Tags from “\(name)”") { model.forgetObsidianVault() }
+                } else {
+                    Button("Use Tags from Obsidian Vault…") { model.chooseObsidianVault() }
+                }
                 Divider()
                 // Decks are optional: everything works with the folder alone.
                 Picker("Deck", selection: $model.selection) {

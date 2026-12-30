@@ -38,19 +38,27 @@ place.
 
 ### Tags
 
-Tags are written the way Obsidian writes them: `#biology`, nested as
-`#biology/immunology`. In the Tags box you type them without the `#`; Space, comma or
-Return finishes one.
+Tags are saved the way Obsidian writes them: `#biology`, nested as
+`#biology/immunology`. In the Tags box you type them without the `#`.
 
-- Tags you have used before are suggested as you type.
+- Tags you have used before are listed as you type, with the part you typed in bold.
+  Return or Tab takes the highlighted one; the arrow keys move through the list.
+- Space or a comma keeps exactly what you typed, which is how to make a new tag.
 - The last level is enough: typing `immunology` gives `#biology/immunology`, as long as
   only one tag ends that way.
 - `:` works as the level separator too, so `biology:immunology` is saved as
   `#biology/immunology`.
+- Backspace in the empty box removes the last tag.
 - Searching the card list for `#biology` finds the cards with that tag.
 
 In the file, tags are the last line, after a blank line. Only a line made of nothing but
 tags counts, so a `#` elsewhere in a card is ordinary text.
+
+**Tags from Obsidian.** If your cards live in an Obsidian vault, choose File → Use Tags
+from Obsidian Vault… and pick the vault. panki then suggests the tags your notes already
+use, from `#tags` in the text and `tags:` in front matter, and keeps up as the notes
+change. It only reads the vault. (The app is sandboxed, so it can't look outside the
+cards folder until you pick the vault yourself.)
 
 ### Formatting
 

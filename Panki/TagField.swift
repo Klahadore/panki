@@ -2,12 +2,14 @@ import AppKit
 import PankiCore
 import SwiftUI
 
-/// The small tags box. Tags show as `#tag` tokens; you type them without the `#`.
-/// A menu of matching tags appears as you type, Space, comma or Return finishes a tag,
-/// and the last level of a nested tag is enough to name it.
-struct TagField: NSViewRepresentable {
+/// The small tags box. Finished tags sit in a row as pills; you type the next one after
+/// them, without a `#`. Matching tags are listed underneath as you type: Return or Tab
+/// takes the highlighted one, and Space or a comma keeps exactly what you typed.
+struct TagField: View {
     @Binding var tags: [String]
-    /// Every tag already in use, for completion.
+    /// The tag being typed, not yet finished. Whoever saves the card should count it.
+    @Binding var typed: String
+    /// Every tag already in use, for suggestions.
     var known: [String]
     /// Change this value to move keyboard focus into the field.
     var focusToken = 0
@@ -16,150 +18,286 @@ struct TagField: NSViewRepresentable {
     var onTab: (() -> Void)?
     var onBacktab: (() -> Void)?
 
+    @State private var highlighted = 0
+    @State private var focused = false
+    /// Escape hides the list until the text changes.
+    @State private var hidden = false
+
+    private var suggestions: [String] {
+        guard focused, !hidden, !typed.isEmpty else { return [] }
+        return Array(Tags.completions(for: typed, known: known, excluding: tags).prefix(8))
+    }
+
+    var body: some View {
+        let suggestions = suggestions
+        HStack(spacing: 6) {
+            ForEach(tags, id: \.self) { tag in
+                Text(tag)
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .foregroundStyle(Color.accentColor)
+                    .background(Color.accentColor.opacity(0.14), in: Capsule())
+                    .fixedSize()
+                    .accessibilityLabel("Tag \(tag)")
+            }
+            TagInput(
+                text: $typed, placeholder: tags.isEmpty ? "Tags" : "", focusToken: focusToken,
+                onFocus: { isFocused in
+                    focused = isFocused
+                    if !isFocused { add(typed) }
+                },
+                onKey: handle
+            )
+            .frame(minWidth: 60, maxWidth: .infinity)
+            .anchorPreference(key: TagMenuKey.self, value: .bounds) { anchor in
+                suggestions.isEmpty ? nil : TagMenu(
+                    anchor: anchor, typed: typed, suggestions: suggestions,
+                    highlighted: min(highlighted, suggestions.count - 1),
+                    highlight: { highlighted = $0 }, pick: pick)
+            }
+        }
+        .onChange(of: typed) { _, text in
+            hidden = false
+            highlighted = 0
+            // A space or comma finishes a tag as typed.
+            guard text.contains(where: Self.isSeparator) else { return }
+            let pieces = text.split(omittingEmptySubsequences: false, whereSeparator: Self.isSeparator).map(String.init)
+            for piece in pieces.dropLast() { add(piece, clear: false) }
+            typed = pieces.last ?? ""
+        }
+    }
+
+    private static func isSeparator(_ character: Character) -> Bool {
+        character == " " || character == ","
+    }
+
+    private func handle(_ key: TagInput.Key) -> Bool {
+        let suggestions = suggestions
+        switch key {
+        case .down, .up:
+            guard !suggestions.isEmpty else { return false }
+            let step = key == .down ? 1 : -1
+            highlighted = (min(highlighted, suggestions.count - 1) + step + suggestions.count) % suggestions.count
+            return true
+        case .accept:
+            if suggestions.isEmpty { add(typed) } else { pick(suggestions[min(highlighted, suggestions.count - 1)]) }
+            return true
+        case .tab:
+            // With the list open, Tab takes the highlighted tag; otherwise it moves on.
+            if !suggestions.isEmpty {
+                pick(suggestions[min(highlighted, suggestions.count - 1)])
+                return true
+            }
+            guard let onTab else { return false }
+            add(typed)
+            onTab()
+            return true
+        case .backtab:
+            guard let onBacktab else { return false }
+            add(typed)
+            onBacktab()
+            return true
+        case .cancel:
+            if !suggestions.isEmpty {
+                hidden = true
+                return true
+            }
+            guard let onCancel else { return false }
+            onCancel()
+            return true
+        case .deleteWhenEmpty:
+            guard !tags.isEmpty else { return false }
+            tags.removeLast()
+            return true
+        case .submit:
+            onSubmit()
+            return true
+        }
+    }
+
+    /// Adds what was typed, as the tag it stands for.
+    private func add(_ text: String, clear: Bool = true) {
+        if let tag = Tags.resolve(text, known: known) { append(tag) }
+        if clear, !typed.isEmpty { typed = "" }
+    }
+
+    private func pick(_ tag: String) {
+        append(tag)
+        typed = ""
+    }
+
+    private func append(_ tag: String) {
+        if !tags.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) { tags.append(tag) }
+    }
+}
+
+// MARK: - The list of suggestions
+
+/// What the list of suggestions needs, handed up to whichever view has room to draw it:
+/// the tags box sits inside a clipped card, and the list has to hang below it.
+struct TagMenu {
+    var anchor: Anchor<CGRect>
+    var typed: String
+    var suggestions: [String]
+    var highlighted: Int
+    var highlight: (Int) -> Void
+    var pick: (String) -> Void
+}
+
+struct TagMenuKey: PreferenceKey {
+    static let defaultValue: TagMenu? = nil
+    static func reduce(value: inout TagMenu?, nextValue: () -> TagMenu?) {
+        value = value ?? nextValue()
+    }
+}
+
+extension View {
+    /// Draws the tag suggestions of any tags box inside this view, just below the box.
+    func tagMenu() -> some View {
+        overlayPreferenceValue(TagMenuKey.self) { menu in
+            GeometryReader { proxy in
+                if let menu {
+                    let box = proxy[menu.anchor]
+                    TagMenuView(menu: menu)
+                        .fixedSize()
+                        .offset(x: box.minX - 10, y: box.maxY + 6)
+                }
+            }
+        }
+    }
+}
+
+private struct TagMenuView: View {
+    var menu: TagMenu
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(Array(menu.suggestions.enumerated()), id: \.element) { index, tag in
+                label(tag)
+                    .font(.system(size: 13))
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .frame(minWidth: 150, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        index == menu.highlighted ? Color.primary.opacity(0.1) : .clear,
+                        in: RoundedRectangle(cornerRadius: 5))
+                    .contentShape(Rectangle())
+                    .onHover { if $0 { menu.highlight(index) } }
+                    .onTapGesture { menu.pick(tag) }
+                    .accessibilityAddTraits(.isButton)
+            }
+        }
+        .padding(4)
+        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tag suggestions")
+    }
+
+    /// The tag, with the part that was typed in bold.
+    private func label(_ tag: String) -> Text {
+        guard let range = Tags.matchRange(of: menu.typed, in: tag) else { return Text(tag) }
+        return Text(tag[..<range.lowerBound])
+            + Text(tag[range]).fontWeight(.bold)
+            + Text(tag[range.upperBound...])
+    }
+}
+
+// MARK: - The text being typed
+
+/// A bare text field that reports the keys the tags box cares about.
+private struct TagInput: NSViewRepresentable {
+    enum Key { case up, down, accept, tab, backtab, cancel, deleteWhenEmpty, submit }
+
+    @Binding var text: String
+    var placeholder: String
+    var focusToken: Int
+    var onFocus: (Bool) -> Void
+    /// Returns whether the key was used.
+    var onKey: (Key) -> Bool
+
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeNSView(context: Context) -> TagTokenField {
-        let field = TagTokenField()
+    func makeNSView(context: Context) -> TagTextField {
+        let field = TagTextField()
         field.delegate = context.coordinator
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = .systemFont(ofSize: 13)
-        field.placeholderString = "Tags"
-        field.tokenizingCharacterSet = CharacterSet(charactersIn: ", ")
-        field.completionDelay = 0
         field.lineBreakMode = .byTruncatingTail
         field.cell?.isScrollable = true
         field.cell?.wraps = false
         field.setAccessibilityLabel("Tags")
-        field.objectValue = tags
-        context.coordinator.reported = tags
-        context.coordinator.committed = tags
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
     }
 
-    func updateNSView(_ field: TagTokenField, context: Context) {
-        context.coordinator.parent = self
-        field.onSubmit = onSubmit
-        // Only replace the field's contents for a change that came from outside it,
-        // or a tag half-typed would be lost.
-        if context.coordinator.reported != tags {
-            context.coordinator.reported = tags
-            context.coordinator.committed = tags
-            field.objectValue = tags
-        }
-        if context.coordinator.focusToken != focusToken {
-            context.coordinator.focusToken = focusToken
+    func updateNSView(_ field: TagTextField, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        field.onSubmit = { [weak coordinator] in _ = coordinator?.parent.onKey(.submit) }
+        field.onFocus = { [weak coordinator] in coordinator?.parent.onFocus(true) }
+        if field.placeholderString != placeholder { field.placeholderString = placeholder }
+        if field.stringValue != text { field.stringValue = text }
+        if coordinator.focusToken != focusToken {
+            coordinator.focusToken = focusToken
             DispatchQueue.main.async { field.window?.makeFirstResponder(field) }
         }
     }
 
-    final class Coordinator: NSObject, NSTokenFieldDelegate {
-        var parent: TagField
-        var reported: [String] = []
-        /// The tags that are finished tokens, as opposed to text still being typed.
-        var committed: [String] = []
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: TagInput
         var focusToken: Int
 
-        init(_ parent: TagField) {
+        init(_ parent: TagInput) {
             self.parent = parent
             focusToken = parent.focusToken
         }
 
-        /// The field's tags, counting text that is still being typed.
-        private func current(_ field: NSTokenField) -> [String] {
-            let values = (field.objectValue as? [Any] ?? []).compactMap { $0 as? String }
-            return Tags.unique(values.compactMap { Tags.resolve($0, known: parent.known) })
-        }
-
-        private func report(_ field: NSTokenField) {
-            let tags = current(field)
-            // A token the user deleted is no longer there to clash with.
-            committed.removeAll { !tags.contains($0) }
-            guard tags != reported else { return }
-            reported = tags
-            parent.tags = tags
-        }
-
         func controlTextDidChange(_ notification: Notification) {
-            if let field = notification.object as? NSTokenField { report(field) }
+            guard let field = notification.object as? NSTextField else { return }
+            if parent.text != field.stringValue { parent.text = field.stringValue }
         }
 
         func controlTextDidEndEditing(_ notification: Notification) {
-            if let field = notification.object as? NSTokenField { report(field) }
-        }
-
-        func tokenField(
-            _ tokenField: NSTokenField, completionsForSubstring substring: String, indexOfToken tokenIndex: Int,
-            indexOfSelectedItem selectedIndex: UnsafeMutablePointer<Int>?
-        ) -> [Any]? {
-            let matches = Tags.completions(for: substring, known: parent.known, excluding: committed)
-            // Selecting an item fills it in as you type, which only reads well when it
-            // starts with what was typed. Other matches wait in the menu.
-            let typed = (Tags.normalize(substring) ?? "").lowercased()
-            selectedIndex?.pointee = matches.first?.lowercased().hasPrefix(typed) == true ? 0 : -1
-            return matches
-        }
-
-        func tokenField(_ tokenField: NSTokenField, representedObjectForEditing editingString: String) -> Any? {
-            Tags.resolve(editingString, known: parent.known) ?? ""
-        }
-
-        func tokenField(_ tokenField: NSTokenField, shouldAdd tokens: [Any], at index: Int) -> [Any] {
-            // Leave out what isn't a tag and what is already in the box.
-            var seen = Set(committed.map { $0.lowercased() })
-            let accepted = tokens.compactMap { $0 as? String }.compactMap(Tags.normalize)
-                .filter { seen.insert($0.lowercased()).inserted }
-            committed.insert(contentsOf: accepted, at: min(max(index, 0), committed.count))
-            return accepted
-        }
-
-        func tokenField(_ tokenField: NSTokenField, displayStringForRepresentedObject representedObject: Any) -> String? {
-            (representedObject as? String).map { "#\($0)" }
-        }
-
-        func tokenField(_ tokenField: NSTokenField, editingStringForRepresentedObject representedObject: Any) -> String? {
-            representedObject as? String
+            parent.onFocus(false)
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
-            case #selector(NSResponder.insertTab(_:)):
-                guard let onTab = parent.onTab else { return false }
-                finish(control)
-                onTab()
-                return true
-            case #selector(NSResponder.insertBacktab(_:)):
-                guard let onBacktab = parent.onBacktab else { return false }
-                finish(control)
-                onBacktab()
-                return true
-            case #selector(NSResponder.cancelOperation(_:)):
-                guard let onCancel = parent.onCancel else { return false }
-                onCancel()
-                return true
-            default:
-                return false
+            case #selector(NSResponder.moveDown(_:)): parent.onKey(.down)
+            case #selector(NSResponder.moveUp(_:)): parent.onKey(.up)
+            case #selector(NSResponder.insertNewline(_:)): parent.onKey(.accept)
+            case #selector(NSResponder.insertTab(_:)): parent.onKey(.tab)
+            case #selector(NSResponder.insertBacktab(_:)): parent.onKey(.backtab)
+            case #selector(NSResponder.cancelOperation(_:)): parent.onKey(.cancel)
+            case #selector(NSResponder.deleteBackward(_:)):
+                textView.string.isEmpty && parent.onKey(.deleteWhenEmpty)
+            default: false
             }
-        }
-
-        /// Turns whatever is still being typed into a tag before focus moves on.
-        private func finish(_ control: NSControl) {
-            guard let field = control as? NSTokenField else { return }
-            let tags = current(field)
-            field.objectValue = tags
-            reported = tags
-            committed = tags
-            if parent.tags != tags { parent.tags = tags }
         }
     }
 }
 
-final class TagTokenField: NSTokenField {
+private final class TagTextField: NSTextField {
     var onSubmit: (() -> Void)?
+    var onFocus: (() -> Void)?
 
     private static let returnKey: UInt16 = 36
     private static let keypadEnterKey: UInt16 = 76
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onFocus?() }
+        return became
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])

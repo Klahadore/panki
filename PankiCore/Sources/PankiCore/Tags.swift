@@ -92,6 +92,20 @@ public enum Tags {
             .map(\.0)
     }
 
+    /// The part of `tag` that matches what was typed, for showing it in bold: the start of
+    /// the tag if it begins that way, otherwise the start of the level that does.
+    public static func matchRange(of typed: String, in tag: String) -> Range<String.Index>? {
+        guard let query = normalize(typed), !query.isEmpty else { return nil }
+        let options: String.CompareOptions = [.caseInsensitive, .anchored]
+        if let range = tag.range(of: query, options: options) { return range }
+        var start = tag.startIndex
+        while let slash = tag[start...].firstIndex(of: "/") {
+            start = tag.index(after: slash)
+            if let range = tag.range(of: query, options: options, range: start..<tag.endIndex) { return range }
+        }
+        return nil
+    }
+
     /// The tag that typed text stands for. Something that names the last level of exactly
     /// one known tag becomes that tag ("immunology" becomes "biology/immunology");
     /// anything else is taken as typed, which is how new tags are made.
