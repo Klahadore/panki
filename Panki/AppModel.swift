@@ -44,6 +44,16 @@ final class AppModel {
     private(set) var undoneCard: Card?
     private(set) var undoCount = 0
 
+    /// The name of the Obsidian vault whose tags are suggested, if one has been chosen.
+    private(set) var obsidianVaultName: String?
+    private var obsidianVault: URL?
+    private var obsidianScoped = false
+    private var obsidianWatcher: FolderWatcher?
+    private var obsidianTags: [String] = []
+    private var obsidianScan = 0
+    /// Changes whenever the tags worth suggesting may have.
+    var tagRevision: Int { revision &+ obsidianScan }
+
     private var watcher: FolderWatcher?
     /// The folder the sandbox has been asked to let us use, to hand back when we're done.
     private var scopedFolder: URL?
@@ -52,6 +62,7 @@ final class AppModel {
     private static let selectionKey = "selectedDeckPath"
     private static let bookmarkKey = "folderBookmark"
     private static let deviceKey = "deviceID"
+    private static let obsidianKey = "obsidianVaultBookmark"
 
     init() {
         // `-vault <path>` opens a folder directly; handy for development.
@@ -64,6 +75,16 @@ final class AppModel {
                 open(url, remember: stale)
             } else {
                 openError = "panki can't find the folder it had open. Choose it again, or pick another."
+            }
+        }
+        // `-obsidian <path>` reads tags from a folder directly; also for development.
+        if let path = UserDefaults.standard.string(forKey: "obsidian") {
+            useObsidianVault(URL(fileURLWithPath: path, isDirectory: true), remember: false)
+        } else if let bookmark = UserDefaults.standard.data(forKey: Self.obsidianKey) {
+            var stale = false
+            if let url = try? URL(
+                resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale) {
+                useObsidianVault(url, remember: stale)
             }
         }
     }
@@ -89,6 +110,64 @@ final class AppModel {
         panel.message = "Choose a folder for your cards. An empty folder is fine."
         if panel.runModal() == .OK, let url = panel.url {
             open(url, remember: true)
+        }
+    }
+
+    // MARK: - Tags from Obsidian
+
+    /// Asks for an Obsidian vault to take tag suggestions from. Nothing in it is changed.
+    func chooseObsidianVault() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Use Tags"
+        panel.message = "Choose your Obsidian vault. panki reads the tags in its notes and changes nothing."
+        // The cards usually live inside the vault, so start there.
+        panel.directoryURL = vault?.root.deletingLastPathComponent()
+        if panel.runModal() == .OK, let url = panel.url {
+            useObsidianVault(url, remember: true)
+        }
+    }
+
+    func forgetObsidianVault() {
+        obsidianWatcher?.stop()
+        obsidianWatcher = nil
+        if obsidianScoped { obsidianVault?.stopAccessingSecurityScopedResource() }
+        obsidianVault = nil
+        obsidianScoped = false
+        obsidianVaultName = nil
+        obsidianTags = []
+        obsidianScan &+= 1
+        UserDefaults.standard.removeObject(forKey: Self.obsidianKey)
+    }
+
+    private func useObsidianVault(_ url: URL, remember: Bool) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        guard (try? url.checkResourceIsReachable()) == true else {
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            return
+        }
+        obsidianWatcher?.stop()
+        if obsidianScoped { obsidianVault?.stopAccessingSecurityScopedResource() }
+        obsidianVault = url
+        obsidianScoped = scoped
+        obsidianVaultName = url.lastPathComponent
+        if remember, let bookmark = try? url.bookmarkData(options: .withSecurityScope) {
+            UserDefaults.standard.set(bookmark, forKey: Self.obsidianKey)
+        }
+        obsidianWatcher = FolderWatcher(url: url) { [weak self] in self?.scanObsidianVault() }
+        scanObsidianVault()
+    }
+
+    /// Reads the vault's tags off the main thread; a big vault takes a moment.
+    private func scanObsidianVault() {
+        guard let url = obsidianVault else { return }
+        Task { [weak self] in
+            let tags = await Task.detached(priority: .utility) { ObsidianTags.scan(url) }.value
+            guard let self, self.obsidianVault == url, tags != self.obsidianTags else { return }
+            self.obsidianTags = tags
+            self.obsidianScan &+= 1
         }
     }
 
@@ -261,7 +340,10 @@ final class AppModel {
 
     /// Every tag in use, for the tags box to suggest.
     func knownTags() -> [String] {
-        (try? vault?.tags()) ?? []
+        let own = (try? vault?.tags()) ?? []
+        guard !obsidianTags.isEmpty else { return own }
+        return Tags.unique(own + Tags.withAncestors(obsidianTags))
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     func saveImage(_ data: Data, fileExtension: String) -> String? {

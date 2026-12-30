@@ -83,6 +83,53 @@ import Testing
     }
 }
 
+@Suite struct ObsidianTagsTests {
+    @Test func tagsAreFoundInTextAndFrontMatter() {
+        let note = """
+        ---
+        title: Reading
+        tags: [philosophy, "ethics/virtue"]
+        ---
+        # A heading is not a tag
+        Thoughts on #stoicism and (#history/rome), but not C#sharp or a#b.
+        Colour `#fff` and issue #42 are not tags; #y2024 is.
+        ```
+        #include <stdio.h>
+        ```
+        See https://example.com/page#section and ## also nothing.
+        #journal
+        """
+        #expect(ObsidianTags.tags(in: note)
+            == ["philosophy", "ethics/virtue", "stoicism", "history/rome", "y2024", "journal"])
+    }
+
+    @Test func frontMatterListsAreRead() {
+        #expect(ObsidianTags.tags(in: "---\ntags:\n  - one\n  - '#two/three'\nother: x\n---\nbody") == ["one", "two/three"])
+        #expect(ObsidianTags.tags(in: "---\ntag: solo\n---\n") == ["solo"])
+        #expect(ObsidianTags.tags(in: "---\ntags: a, b c\n---\n") == ["a", "b", "c"])
+        #expect(ObsidianTags.tags(in: "no tags here").isEmpty)
+    }
+
+    @Test func aWholeVaultIsScanned() throws {
+        let folder = try ScratchFolder()
+        try folder.write("About #Philosophy today", to: "Daily/2026-12-29.md")
+        try folder.write("---\ntags: [reading]\n---\n#philosophy/ethics", to: "Notes/ethics.md")
+        try folder.write("#hidden", to: ".obsidian/workspace.md")
+        try folder.write("#nottext", to: "image.png")
+        #expect(ObsidianTags.scan(folder.url) == ["Philosophy", "philosophy/ethics", "reading"])
+    }
+
+    @Test func theMatchedPartOfASuggestionIsFound() {
+        func matched(_ typed: String, _ tag: String) -> String? {
+            Tags.matchRange(of: typed, in: tag).map { String(tag[$0]) }
+        }
+        #expect(matched("phil", "Philosophy") == "Phil")
+        #expect(matched("imm", "biology/immunology") == "imm")
+        #expect(matched("immunology:b", "biology/immunology/b-cells") == "immunology/b")
+        #expect(matched("zzz", "biology") == nil)
+    }
+}
+
 @Suite struct VaultTagsTests {
     @Test func theVaultKnowsEveryTagInUse() throws {
         let folder = try ScratchFolder()
